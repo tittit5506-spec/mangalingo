@@ -11,7 +11,29 @@ const translateBtn = $("translateBtn");
 const languageSelect = $("language");
 const status = $("status");
 
-// Создаём поле распознанного текста
+// Бесплатные публичные серверы LibreTranslate.
+// Доступность серверов не гарантируется.
+const TRANSLATION_SERVERS = [
+  "https://translate.mentality.rip/translate",
+  "https://translate.argosopentech.com/translate",
+  "https://libretranslate.de/translate"
+];
+
+const languageMap = {
+  en: "eng",
+  ja: "jpn",
+  ko: "kor",
+  auto: "eng"
+};
+
+const sourceMap = {
+  en: "en",
+  ja: "ja",
+  ko: "ko",
+  auto: "en"
+};
+
+// Создаём поле OCR
 const ocrBox = document.createElement("section");
 
 ocrBox.style.cssText = `
@@ -22,87 +44,76 @@ ocrBox.style.cssText = `
 `;
 
 ocrBox.innerHTML = `
-  <h3>Распознанный текст</h3>
-  <textarea
-    id="ocrText"
-    rows="8"
-    placeholder="Здесь появится распознанный текст..."
-    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"
-  ></textarea>
+  <h3>Оригинальный текст</h3>
+  <textarea id="ocrText" rows="7"
+    placeholder="Распознанный текст..."
+    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"></textarea>
+
+  <h3 style="margin-top:18px;">Русский перевод</h3>
+  <textarea id="translatedText" rows="7"
+    placeholder="Здесь появится русский перевод..."
+    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"></textarea>
+
+  <button id="retryTranslation"
+    style="margin-top:10px;padding:12px;width:100%;border-radius:8px;">
+    Повторить перевод
+  </button>
 `;
 
 status.insertAdjacentElement("afterend", ocrBox);
 ocrBox.hidden = true;
 
-// Названия языковых моделей Tesseract
-const languageMap = {
-  en: "eng",
-  ja: "jpn",
-  ko: "kor",
-  auto: "eng"
-};
-
-const languageNames = {
-  en: "английский",
-  ja: "японский",
-  ko: "корейский",
-  auto: "английский"
-};
-
-// Загружаем изображение
+// Загрузка фотографии
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
-
   if (!file) return;
 
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-    status.textContent = "Пожалуйста, выбери JPG, PNG или WEBP.";
+    status.textContent = "Выбери JPG, PNG или WEBP.";
     fileInput.value = "";
     return;
   }
 
-  if (imageUrl) {
-    URL.revokeObjectURL(imageUrl);
-  }
+  if (imageUrl) URL.revokeObjectURL(imageUrl);
 
   imageUrl = URL.createObjectURL(file);
 
   $("preview").src = imageUrl;
   $("resultImage").src = imageUrl;
   $("parallelImage").src = imageUrl;
-
   $("fileName").textContent = file.name;
-  $("previewWrap").hidden = false;
 
-  translateBtn.disabled = false;
+  $("previewWrap").hidden = false;
   $("result").hidden = true;
-  $("ocrText").value = "";
   ocrBox.hidden = true;
 
-  status.textContent = "Изображение загружено. Можно распознавать текст.";
+  translateBtn.disabled = false;
+  $("ocrText").value = "";
+  $("translatedText").value = "";
+
+  status.textContent = "Изображение загружено.";
 });
 
-// Удаление изображения
+// Удаление фотографии
 $("removeBtn").addEventListener("click", () => {
-  if (imageUrl) {
-    URL.revokeObjectURL(imageUrl);
-  }
+  if (imageUrl) URL.revokeObjectURL(imageUrl);
 
   imageUrl = null;
   fileInput.value = "";
 
   $("previewWrap").hidden = true;
   $("result").hidden = true;
+  ocrBox.hidden = true;
 
   translateBtn.disabled = true;
 
   $("ocrText").value = "";
-  ocrBox.hidden = true;
+  $("translatedText").value = "";
 
   status.textContent = "Сначала выбери изображение.";
 });
 
-// Подготовка изображения для OCR
+// Улучшение картинки
 async function prepareImage(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -111,14 +122,10 @@ async function prepareImage(url) {
       try {
         const maxSize = 2200;
 
-        let scale = Math.min(
+        const scale = Math.min(
           2,
           maxSize / Math.max(img.naturalWidth, img.naturalHeight)
         );
-
-        if (!Number.isFinite(scale) || scale <= 0) {
-          scale = 1;
-        }
 
         const canvas = document.createElement("canvas");
 
@@ -129,62 +136,45 @@ async function prepareImage(url) {
           willReadFrequently: true
         });
 
-        if (!ctx) {
-          reject(new Error("Не удалось обработать изображение."));
-          return;
-        }
+        if (!ctx) throw new Error("Canvas недоступен.");
 
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-        // Улучшаем контраст текста
-        const imageData = ctx.getImageData(
-          0,
-          0,
-          canvas.width,
-          canvas.height
+        const data = ctx.getImageData(
+          0, 0, canvas.width, canvas.height
         );
 
-        const pixels = imageData.data;
-
-        for (let i = 0; i < pixels.length; i += 4) {
+        for (let i = 0; i < data.data.length; i += 4) {
           const gray =
-            0.299 * pixels[i] +
-            0.587 * pixels[i + 1] +
-            0.114 * pixels[i + 2];
+            0.299 * data.data[i] +
+            0.587 * data.data[i + 1] +
+            0.114 * data.data[i + 2];
 
           const contrast = Math.max(
             0,
             Math.min(255, (gray - 128) * 1.35 + 128)
           );
 
-          pixels[i] = contrast;
-          pixels[i + 1] = contrast;
-          pixels[i + 2] = contrast;
+          data.data[i] = contrast;
+          data.data[i + 1] = contrast;
+          data.data[i + 2] = contrast;
         }
 
-        ctx.putImageData(imageData, 0, 0);
-
+        ctx.putImageData(data, 0, 0);
         resolve(canvas);
-
       } catch (error) {
         reject(error);
       }
     };
 
-    img.onerror = () => {
-      reject(new Error("Не удалось открыть изображение."));
-    };
-
+    img.onerror = () => reject(new Error("Не удалось открыть изображение."));
     img.src = url;
   });
 }
 
-// Создание OCR-движка
+// Подключение OCR
 async function getOcrWorker(language) {
-  if (
-    ocrWorker &&
-    currentOcrLanguage === language
-  ) {
+  if (ocrWorker && currentOcrLanguage === language) {
     return ocrWorker;
   }
 
@@ -194,9 +184,7 @@ async function getOcrWorker(language) {
     currentOcrLanguage = null;
   }
 
-  status.textContent =
-    "Загружаем модель распознавания: " +
-    languageNames[language] + "...";
+  status.textContent = "Загружаем языковую модель...";
 
   ocrWorker = await Tesseract.createWorker(
     languageMap[language],
@@ -204,20 +192,13 @@ async function getOcrWorker(language) {
     {
       logger: message => {
         if (message.status === "loading language traineddata") {
-          status.textContent = "Загружаем языковую модель...";
-        }
-
-        if (message.status === "initializing api") {
-          status.textContent = "Подготавливаем распознавание...";
+          status.textContent = "Загружаем языковые данные...";
         }
 
         if (message.status === "recognizing text") {
-          const percent = Math.round(
-            (message.progress || 0) * 100
-          );
-
           status.textContent =
-            "Распознаём текст: " + percent + "%";
+            "Распознаём текст: " +
+            Math.round((message.progress || 0) * 100) + "%";
         }
       }
     }
@@ -233,14 +214,111 @@ async function getOcrWorker(language) {
   return ocrWorker;
 }
 
-// Запуск распознавания
+// Перевод текста на русский
+async function translateToRussian(text, sourceLanguage) {
+  const cleanText = text.trim();
+
+  if (!cleanText) throw new Error("Нет текста для перевода.");
+
+  // Разбиваем длинный текст на части
+  const chunks = cleanText.match(/[\s\S]{1,1800}/g) || [];
+  const translatedChunks = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    let translated = null;
+    let lastError = null;
+
+    for (const server of TRANSLATION_SERVERS) {
+      try {
+        status.textContent =
+          `Переводим на русский: часть ${i + 1} из ${chunks.length}...`;
+
+        const response = await fetch(server, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            q: chunks[i],
+            source: sourceMap[sourceLanguage],
+            target: "ru",
+            format: "text"
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error("Сервер ответил: " + response.status);
+        }
+
+        const data = await response.json();
+
+        if (!data.translatedText) {
+          throw new Error("Сервер не вернул перевод.");
+        }
+
+        translated = data.translatedText;
+        break;
+
+      } catch (error) {
+        lastError = error;
+      }
+    }
+
+    if (translated === null) {
+      throw new Error(
+        "Бесплатные серверы перевода сейчас недоступны. " +
+        (lastError?.message || "")
+      );
+    }
+
+    translatedChunks.push(translated);
+  }
+
+  return translatedChunks.join("\n");
+}
+
+// Показываем результат
+function showTranslation(text) {
+  $("translatedText").value = text;
+
+  const parallelTranslation = $("translationText");
+  if (parallelTranslation) {
+    parallelTranslation.value = text;
+  }
+}
+
+// Повторный перевод
+$("retryTranslation").addEventListener("click", async () => {
+  const original = $("ocrText").value.trim();
+
+  if (!original) {
+    status.textContent = "Сначала распознай текст.";
+    return;
+  }
+
+  try {
+    $("retryTranslation").disabled = true;
+
+    const language = languageSelect.value || "en";
+
+    const translated = await translateToRussian(original, language);
+
+    showTranslation(translated);
+    status.textContent = "Перевод на русский готов!";
+  } catch (error) {
+    console.error(error);
+    status.textContent = error.message;
+  } finally {
+    $("retryTranslation").disabled = false;
+  }
+});
+
+// Основная кнопка
 translateBtn.addEventListener("click", async () => {
   if (!imageUrl || isRecognizing) return;
 
   if (!window.Tesseract) {
-    status.textContent =
-      "OCR не загрузился. Проверь интернет и обнови страницу.";
-
+    status.textContent = "OCR не загрузился. Проверь интернет.";
     return;
   }
 
@@ -249,43 +327,46 @@ translateBtn.addEventListener("click", async () => {
 
   $("result").hidden = false;
   ocrBox.hidden = false;
+
   $("ocrText").value = "";
+  $("translatedText").value = "";
 
   try {
-    const selectedLanguage = languageSelect.value || "en";
+    const language = languageSelect.value || "en";
 
     status.textContent = "Улучшаем изображение...";
 
     const processedImage = await prepareImage(imageUrl);
 
-    const worker = await getOcrWorker(selectedLanguage);
+    const worker = await getOcrWorker(language);
 
     status.textContent = "Распознаём текст...";
 
     const result = await worker.recognize(processedImage);
+    const originalText = result.data.text.trim();
 
-    const recognizedText = result.data.text.trim();
-
-    if (recognizedText) {
-      $("ocrText").value = recognizedText;
-
-      status.textContent =
-        "Готово! Английский текст распознан. Проверь результат.";
-    } else {
-      $("ocrText").value =
-        "Текст не найден. Попробуй изображение лучшего качества или увеличь страницу.";
-
-      status.textContent = "Текст не найден.";
+    if (!originalText) {
+      throw new Error("Текст не найден. Попробуй другую картинку.");
     }
 
+    $("ocrText").value = originalText;
+
+    status.textContent = "Текст найден. Начинаем перевод...";
+
+    const translated = await translateToRussian(
+      originalText,
+      language
+    );
+
+    showTranslation(translated);
+
+    status.textContent = "Готово! Текст переведён на русский.";
+
   } catch (error) {
-    console.error("MangaLingo OCR error:", error);
+    console.error("MangaLingo:", error);
 
-    status.textContent =
-      "Ошибка распознавания. Проверь интернет и попробуй ещё раз.";
-
-    $("ocrText").value =
-      "Не удалось распознать текст. Попробуй загрузить изображение повторно.";
+    status.textContent = error.message ||
+      "Ошибка. Проверь интернет и попробуй снова.";
 
   } finally {
     isRecognizing = false;
@@ -298,7 +379,7 @@ translateBtn.addEventListener("click", async () => {
   });
 });
 
-// Переключение режимов чтения
+// Переключение режимов
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach(t => {
@@ -312,7 +393,7 @@ document.querySelectorAll(".tab").forEach(tab => {
   });
 });
 
-// Переключение темы
+// Тема
 $("themeBtn").addEventListener("click", () => {
   document.documentElement.classList.toggle("light");
 
@@ -325,10 +406,8 @@ $("themeBtn").addEventListener("click", () => {
 // Service Worker
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("./sw.js")
-      .catch(error => {
-        console.log("Service Worker:", error);
-      });
+    navigator.serviceWorker.register("./sw.js").catch(error => {
+      console.log("Service Worker:", error);
+    });
   });
 }
