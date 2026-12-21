@@ -1,72 +1,135 @@
+
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#171522">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="MangaLingo">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css">
-<title>MangaLingo</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#171522">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MangaLingo">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+
+  <title>MangaLingo</title>
 </head>
+
 <body>
+
 <header class="topbar">
-  <div class="brand"><div class="mark">M</div><div><strong>MangaLingo</strong><small>Твоя манга. Твой перевод.</small></div></div>
-  <button id="themeBtn" class="iconbtn" aria-label="Сменить тему" title="Сменить тему">☼</button>
+  <div class="brand">
+    <div class="mark">M</div>
+    <div>
+      <strong>MangaLingo</strong>
+      <small>Твоя манга. Твой перевод.</small>
+    </div>
+  </div>
+  <button id="themeBtn" class="iconbtn" aria-label="Сменить тему">☼</button>
 </header>
+
 <main>
+
   <section class="intro">
-    <span class="eyebrow">MOBILE READER · ПРОТОТИП 0.1</span>
+    <span class="eyebrow">MOBILE READER · OCR</span>
     <h1>Читай без<br><em>языкового барьера.</em></h1>
-    <p>Загрузи страницу манги или манхвы — подготовим её к переводу.</p>
+    <p>Загрузи страницу манги или манхвы — MangaLingo распознает текст.</p>
   </section>
 
   <section class="panel">
-    <div class="sectionhead"><h2>Твоя страница</h2><span class="pill">1 изображение</span></div>
+
+    <div class="sectionhead">
+      <h2>Твоя страница</h2>
+      <span class="pill">1 изображение</span>
+    </div>
+
     <label class="upload" for="fileInput">
       <span class="uploadicon">＋</span>
       <strong>Выбрать изображение</strong>
       <small>Нажми, чтобы выбрать скриншот или страницу</small>
       <span class="formats">JPG · PNG · WEBP</span>
     </label>
-    <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+
+    <input
+      id="fileInput"
+      type="file"
+      accept="image/png,image/jpeg,image/webp"
+      hidden
+    >
+
     <div id="previewWrap" class="previewwrap" hidden>
       <img id="preview" alt="Загруженная страница манги">
-      <div class="filemeta"><span id="fileName"></span><button id="removeBtn" class="textbtn">Удалить</button></div>
+      <div class="filemeta">
+        <span id="fileName"></span>
+        <button id="removeBtn" class="textbtn">Удалить</button>
+      </div>
     </div>
+
     <div class="controls">
       <label for="language">Язык оригинала</label>
       <select id="language">
-        <option value="auto">Определить автоматически</option>
+        <option value="auto">Все три языка</option>
         <option value="ko">Корейский</option>
         <option value="ja">Японский</option>
         <option value="en">Английский</option>
       </select>
     </div>
-    <button id="translateBtn" class="primary" disabled>Подготовить перевод <span>→</span></button>
-    <p id="status" class="status" aria-live="polite">Сначала выбери изображение.</p>
+
+    <button id="translateBtn" class="primary" disabled>
+      Распознать текст <span>→</span>
+    </button>
+
+    <p id="status" class="status" aria-live="polite">
+      Сначала выбери изображение.
+    </p>
+
   </section>
 
   <section id="result" class="panel result" hidden>
-    <div class="sectionhead"><h2>Режим чтения</h2><span class="pill">Демо</span></div>
+
+    <div class="sectionhead">
+      <h2>Режим чтения</h2>
+      <span class="pill">OCR</span>
+    </div>
+
     <div class="tabs">
       <button class="tab active" data-mode="image">Страница</button>
       <button class="tab" data-mode="parallel">Рядом</button>
     </div>
+
     <div id="imageMode" class="imageMode">
-      <div class="mocknote">Перевод пока не подключён. Ниже можно набросать перевод вручную.</div>
       <img id="resultImage" alt="Оригинальная страница">
     </div>
+
     <div id="parallelMode" class="parallelMode" hidden>
-      <div class="originalcol"><h3>Оригинал</h3><img id="parallelImage" alt="Оригинальная страница"></div>
-      <div class="translationcol"><h3>Перевод</h3><textarea id="translationText" placeholder="Вставь сюда перевод реплик…"></textarea></div>
+      <div class="originalcol">
+        <h3>Оригинал</h3>
+        <img id="parallelImage" alt="Оригинальная страница">
+      </div>
+
+      <div class="translationcol">
+        <h3>Перевод</h3>
+        <textarea id="translationText" placeholder="Перевод появится на следующем этапе..."></textarea>
+      </div>
     </div>
-    <div class="note">Автоматический OCR и ИИ-перевод будут добавлены следующим этапом.</div>
+
+    <div class="note">
+      Распознавание текста экспериментальное. Автоматический перевод будет добавлен следующим этапом.
+    </div>
+
   </section>
-  <footer>Создано с 💜 для любителей манги и манхвы</footer>
+
+  <footer>
+    Создано с 💜 для любителей манги и манхвы
+  </footer>
+
 </main>
+
+<!-- Библиотека распознавания текста -->
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<!-- Основной код приложения -->
 <script src="./app.js"></script>
-</body></html>
+
+</body>
+</html>
