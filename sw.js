@@ -1,5 +1,5 @@
 
-const CACHE = "mangalingo-v02";
+const CACHE = "mangalingo-v03";
 
 const ASSETS = [
   "./",
@@ -32,29 +32,32 @@ self.addEventListener("activate", event => {
 });
 
 self.addEventListener("fetch", event => {
-  const url = new URL(event.request.url);
+  const request = event.request;
+  const url = new URL(request.url);
+
+  // Внешние запросы не перехватываем.
+  // Переводчик и OCR CDN работают напрямую.
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  if (request.method !== "GET") {
+    return;
+  }
 
   if (
-    url.origin === self.location.origin &&
-    (url.pathname.endsWith("/app.js") ||
-     url.pathname.endsWith("/index.html"))
+    url.pathname.endsWith("/app.js") ||
+    url.pathname.endsWith("/index.html") ||
+    url.pathname.endsWith("/sw.js")
   ) {
     event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache =>
-            cache.put(event.request, copy)
-          );
-          return response;
-        })
-        .catch(() => caches.match(event.request))
+      fetch(request).catch(() => caches.match(request))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request)
-      .then(cached => cached || fetch(event.request))
+    caches.match(request)
+      .then(cached => cached || fetch(request))
   );
 });
