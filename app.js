@@ -11,14 +11,7 @@ const translateBtn = $("translateBtn");
 const languageSelect = $("language");
 const status = $("status");
 
-// Бесплатные публичные серверы LibreTranslate.
-// Доступность серверов не гарантируется.
-const TRANSLATION_SERVERS = [
-  "https://translate.mentality.rip/translate",
-  "https://translate.argosopentech.com/translate",
-  "https://libretranslate.de/translate"
-];
-
+// Языки OCR
 const languageMap = {
   en: "eng",
   ja: "jpn",
@@ -33,7 +26,7 @@ const sourceMap = {
   auto: "en"
 };
 
-// Создаём поле OCR
+// Создаём поля оригинала и перевода
 const ocrBox = document.createElement("section");
 
 ocrBox.style.cssText = `
@@ -45,17 +38,27 @@ ocrBox.style.cssText = `
 
 ocrBox.innerHTML = `
   <h3>Оригинальный текст</h3>
-  <textarea id="ocrText" rows="7"
+
+  <textarea
+    id="ocrText"
+    rows="7"
     placeholder="Распознанный текст..."
-    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"></textarea>
+    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"
+  ></textarea>
 
   <h3 style="margin-top:18px;">Русский перевод</h3>
-  <textarea id="translatedText" rows="7"
-    placeholder="Здесь появится русский перевод..."
-    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"></textarea>
 
-  <button id="retryTranslation"
-    style="margin-top:10px;padding:12px;width:100%;border-radius:8px;">
+  <textarea
+    id="translatedText"
+    rows="7"
+    placeholder="Здесь появится русский перевод..."
+    style="width:100%;box-sizing:border-box;padding:12px;border-radius:8px;"
+  ></textarea>
+
+  <button
+    id="retryTranslation"
+    style="margin-top:10px;padding:12px;width:100%;border-radius:8px;"
+  >
     Повторить перевод
   </button>
 `;
@@ -66,6 +69,7 @@ ocrBox.hidden = true;
 // Загрузка фотографии
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
+
   if (!file) return;
 
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -74,7 +78,9 @@ fileInput.addEventListener("change", () => {
     return;
   }
 
-  if (imageUrl) URL.revokeObjectURL(imageUrl);
+  if (imageUrl) {
+    URL.revokeObjectURL(imageUrl);
+  }
 
   imageUrl = URL.createObjectURL(file);
 
@@ -85,9 +91,11 @@ fileInput.addEventListener("change", () => {
 
   $("previewWrap").hidden = false;
   $("result").hidden = true;
+
   ocrBox.hidden = true;
 
   translateBtn.disabled = false;
+
   $("ocrText").value = "";
   $("translatedText").value = "";
 
@@ -96,13 +104,16 @@ fileInput.addEventListener("change", () => {
 
 // Удаление фотографии
 $("removeBtn").addEventListener("click", () => {
-  if (imageUrl) URL.revokeObjectURL(imageUrl);
+  if (imageUrl) {
+    URL.revokeObjectURL(imageUrl);
+  }
 
   imageUrl = null;
   fileInput.value = "";
 
   $("previewWrap").hidden = true;
   $("result").hidden = true;
+
   ocrBox.hidden = true;
 
   translateBtn.disabled = true;
@@ -113,35 +124,47 @@ $("removeBtn").addEventListener("click", () => {
   status.textContent = "Сначала выбери изображение.";
 });
 
-// Улучшение картинки
+// Улучшение изображения
 async function prepareImage(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
 
     img.onload = () => {
       try {
-        const maxSize = 2200;
+        const maxSize = 3000;
 
         const scale = Math.min(
-          2,
+          2.5,
           maxSize / Math.max(img.naturalWidth, img.naturalHeight)
         );
 
         const canvas = document.createElement("canvas");
 
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.width = Math.max(
+          1,
+          Math.round(img.naturalWidth * scale)
+        );
+
+        canvas.height = Math.max(
+          1,
+          Math.round(img.naturalHeight * scale)
+        );
 
         const ctx = canvas.getContext("2d", {
           willReadFrequently: true
         });
 
-        if (!ctx) throw new Error("Canvas недоступен.");
+        if (!ctx) {
+          throw new Error("Canvas недоступен.");
+        }
 
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
         const data = ctx.getImageData(
-          0, 0, canvas.width, canvas.height
+          0,
+          0,
+          canvas.width,
+          canvas.height
         );
 
         for (let i = 0; i < data.data.length; i += 4) {
@@ -152,7 +175,7 @@ async function prepareImage(url) {
 
           const contrast = Math.max(
             0,
-            Math.min(255, (gray - 128) * 1.35 + 128)
+            Math.min(255, (gray - 128) * 1.4 + 128)
           );
 
           data.data[i] = contrast;
@@ -161,13 +184,18 @@ async function prepareImage(url) {
         }
 
         ctx.putImageData(data, 0, 0);
+
         resolve(canvas);
+
       } catch (error) {
         reject(error);
       }
     };
 
-    img.onerror = () => reject(new Error("Не удалось открыть изображение."));
+    img.onerror = () => {
+      reject(new Error("Не удалось открыть изображение."));
+    };
+
     img.src = url;
   });
 }
@@ -180,6 +208,7 @@ async function getOcrWorker(language) {
 
   if (ocrWorker) {
     await ocrWorker.terminate();
+
     ocrWorker = null;
     currentOcrLanguage = null;
   }
@@ -198,7 +227,8 @@ async function getOcrWorker(language) {
         if (message.status === "recognizing text") {
           status.textContent =
             "Распознаём текст: " +
-            Math.round((message.progress || 0) * 100) + "%";
+            Math.round((message.progress || 0) * 100) +
+            "%";
         }
       }
     }
@@ -214,74 +244,76 @@ async function getOcrWorker(language) {
   return ocrWorker;
 }
 
-// Перевод текста на русский
+// Бесплатный перевод на русский через MyMemory
 async function translateToRussian(text, sourceLanguage) {
   const cleanText = text.trim();
 
-  if (!cleanText) throw new Error("Нет текста для перевода.");
+  if (!cleanText) {
+    throw new Error("Нет текста для перевода.");
+  }
 
-  // Разбиваем длинный текст на части
-  const chunks = cleanText.match(/[\s\S]{1,1800}/g) || [];
+  const lang = sourceMap[sourceLanguage] || "en";
+
+  // Разбиваем текст на небольшие части
+  const chunks = cleanText.match(/[\s\S]{1,450}/g) || [];
+
   const translatedChunks = [];
 
   for (let i = 0; i < chunks.length; i++) {
-    let translated = null;
-    let lastError = null;
+    status.textContent =
+      `Переводим на русский: ${i + 1} из ${chunks.length}...`;
 
-    for (const server of TRANSLATION_SERVERS) {
-      try {
-        status.textContent =
-          `Переводим на русский: часть ${i + 1} из ${chunks.length}...`;
+    const params = new URLSearchParams({
+      q: chunks[i],
+      langpair: `${lang}|ru`
+    });
 
-        const response = await fetch(server, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            q: chunks[i],
-            source: sourceMap[sourceLanguage],
-            target: "ru",
-            format: "text"
-          })
-        });
+    let response;
 
-        if (!response.ok) {
-          throw new Error("Сервер ответил: " + response.status);
-        }
-
-        const data = await response.json();
-
-        if (!data.translatedText) {
-          throw new Error("Сервер не вернул перевод.");
-        }
-
-        translated = data.translatedText;
-        break;
-
-      } catch (error) {
-        lastError = error;
-      }
-    }
-
-    if (translated === null) {
+    try {
+      response = await fetch(
+        "https://api.mymemory.translated.net/get?" + params.toString()
+      );
+    } catch (error) {
       throw new Error(
-        "Бесплатные серверы перевода сейчас недоступны. " +
-        (lastError?.message || "")
+        "Не удалось подключиться к переводчику. Проверь интернет."
       );
     }
 
-    translatedChunks.push(translated);
+    if (!response.ok) {
+      throw new Error(
+        "Ошибка сервера перевода: " + response.status
+      );
+    }
+
+    const data = await response.json();
+
+    if (
+      Number(data.responseStatus) !== 200 ||
+      !data.responseData?.translatedText
+    ) {
+      throw new Error(
+        data.responseDetails || "Переводчик не вернул результат."
+      );
+    }
+
+    // Декодируем HTML-символы
+    const decoder = document.createElement("textarea");
+
+    decoder.innerHTML = data.responseData.translatedText;
+
+    translatedChunks.push(decoder.value);
   }
 
   return translatedChunks.join("\n");
 }
 
-// Показываем результат
+// Показываем перевод
 function showTranslation(text) {
   $("translatedText").value = text;
 
   const parallelTranslation = $("translationText");
+
   if (parallelTranslation) {
     parallelTranslation.value = text;
   }
@@ -296,24 +328,33 @@ $("retryTranslation").addEventListener("click", async () => {
     return;
   }
 
+  const button = $("retryTranslation");
+
   try {
-    $("retryTranslation").disabled = true;
+    button.disabled = true;
 
     const language = languageSelect.value || "en";
 
-    const translated = await translateToRussian(original, language);
+    const translated = await translateToRussian(
+      original,
+      language
+    );
 
     showTranslation(translated);
+
     status.textContent = "Перевод на русский готов!";
+
   } catch (error) {
-    console.error(error);
+    console.error("Translation error:", error);
+
     status.textContent = error.message;
+
   } finally {
-    $("retryTranslation").disabled = false;
+    button.disabled = false;
   }
 });
 
-// Основная кнопка
+// Основная кнопка распознавания
 translateBtn.addEventListener("click", async () => {
   if (!imageUrl || isRecognizing) return;
 
@@ -343,10 +384,13 @@ translateBtn.addEventListener("click", async () => {
     status.textContent = "Распознаём текст...";
 
     const result = await worker.recognize(processedImage);
+
     const originalText = result.data.text.trim();
 
     if (!originalText) {
-      throw new Error("Текст не найден. Попробуй другую картинку.");
+      throw new Error(
+        "Текст не найден. Попробуй другую картинку."
+      );
     }
 
     $("ocrText").value = originalText;
@@ -365,8 +409,8 @@ translateBtn.addEventListener("click", async () => {
   } catch (error) {
     console.error("MangaLingo:", error);
 
-    status.textContent = error.message ||
-      "Ошибка. Проверь интернет и попробуй снова.";
+    status.textContent =
+      error.message || "Ошибка. Попробуй ещё раз.";
 
   } finally {
     isRecognizing = false;
@@ -379,7 +423,7 @@ translateBtn.addEventListener("click", async () => {
   });
 });
 
-// Переключение режимов
+// Переключение режимов чтения
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach(t => {
@@ -393,7 +437,7 @@ document.querySelectorAll(".tab").forEach(tab => {
   });
 });
 
-// Тема
+// Переключение темы
 $("themeBtn").addEventListener("click", () => {
   document.documentElement.classList.toggle("light");
 
